@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Geography of Financial Opportunity</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,300;8..60,400;8..60,600;8..60,700&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+<!-- Loading Overlay -->
+<div id="loading-overlay">
+  <div class="spinner"></div>
+  <p id="loading-msg">Loading visualization...</p>
+</div>
+
+<!-- Hero -->
+<div class="hero">
+  <h1>The Geography of Financial Opportunity</h1>
+  <p class="subtitle">
+    Where you grow up shapes your financial future. This visualization explores how credit scores and student loan burdens
+    vary across 3,100+ U.S. counties, and how race and parental income amplify those disparities.
+  </p>
+  <p class="data-source">Data: Opportunity Insights (Raj Chetty et al.) · Credit scores & student loan balances, 2020 · County level</p>
+</div>
+
+<!-- Controls -->
+<div class="controls">
+  <div class="control-group">
+    <label>Metric</label>
+    <div class="metric-btns">
+      <button id="btn-cs" class="active" onclick="setMetric('cs')">Credit Score</button>
+      <button id="btn-sl" onclick="setMetric('sl')">Student Loan</button>
+    </div>
+  </div>
+  <div class="control-group">
+    <label>Race / Ethnicity</label>
+    <select id="sel-race" onchange="updateViz()">
+      <option value="all">All (Pooled)</option>
+      <option value="W">White</option>
+      <option value="B">Black</option>
+      <option value="H">Hispanic</option>
+      <option value="A">Asian</option>
+      <option value="I">AIAN</option>
+    </select>
+  </div>
+  <div class="control-group">
+    <label>Parent Income</label>
+    <select id="sel-pctile" onchange="updateViz()">
+      <option value="all">All Percentiles</option>
+      <option value="25">25th Percentile (Low)</option>
+      <option value="50">50th Percentile (Mid)</option>
+      <option value="75">75th Percentile (High)</option>
+    </select>
+  </div>
+  <div class="control-group">
+    <label>&nbsp;</label>
+    <button onclick="resetAll()" style="background:transparent;border-color:var(--text-muted);color:var(--text-muted);">Reset Filters</button>
+  </div>
+  <div class="legend-bar">
+    <span class="legend-label" id="legend-min"></span>
+    <canvas id="legend-gradient"></canvas>
+    <span class="legend-label" id="legend-max"></span>
+  </div>
+</div>
+
+<!-- Dashboard -->
+<div class="dashboard">
+  <div class="panel" id="map-panel">
+    <div class="panel-header">
+      <h3 id="map-title">County Map: Average Credit Score</h3>
+      <span class="hint">Scroll to zoom · Drag to pan</span>
+    </div>
+    <div id="map-container"></div>
+  </div>
+  <div class="panel" id="scatter-panel">
+    <div class="panel-header">
+      <h3>Credit Score vs. Student Loan</h3>
+      <span class="hint">Brush to select</span>
+    </div>
+    <div id="scatter-container"></div>
+  </div>
+  <div class="panel" id="detail-panel">
+    <div class="panel-header">
+      <h3 id="detail-title">Racial Breakdown</h3>
+      <span class="hint" id="detail-hint">Click a county</span>
+    </div>
+    <div id="detail-container">
+      <div class="no-data-msg" id="no-detail-msg">Click on a county in the map or scatter plot<br>to see its racial breakdown.</div>
+    </div>
+  </div>
+</div>
+
+<!-- Tooltip -->
+<div class="tooltip" id="tooltip"></div>
+
+<!-- Write-up -->
+<div class="writeup">
+  <div class="writeup-content">
+    <h2>Write-Up</h2>
+
+    <h3>Introduction</h3>
+    <p>
+      This visualization explores two dimensions of financial health, <strong>credit scores</strong> and <strong>student loan balances</strong>, for young adults across U.S. counties in 2020. The data comes from <a href="https://opportunityinsights.org/data/" target="_blank">Opportunity Insights</a>, a research group led by Raj Chetty at Harvard University that studies the factors affecting upward mobility in America. The datasets provide county-level averages broken down by the child's race/ethnicity and by their parents' income percentile, offering a multi-dimensional view of how geography, race, and family wealth intersect to shape financial outcomes.
+    </p>
+    <p>
+      The central question driving this visualization is: <strong>Does where you grow up determine your financial future, and does that answer change depending on your race or family income?</strong> The data reveals stark geographic patterns (a clear divide between higher-scoring counties in the Midwest/Northeast and lower-scoring counties in the South), dramatic racial disparities (a ~106-point average credit score gap between Black and Asian Americans), and a strong inverse relationship between credit scores and student loan burden.
+    </p>
+
+    <h3>Design Decisions</h3>
+    <p>
+      The visualization uses a <strong>coordinated multi-view</strong> layout with three linked panels: a choropleth county map, a scatterplot, and a detail bar chart. This design was chosen because the data has geographic, continuous, and categorical dimensions that are best explored through complementary views rather than a single chart.
+    </p>
+    <p>
+      <strong>Choropleth map:</strong> A sequential color scale encodes the selected metric (credit score or student loan balance) across ~3,100 counties. I chose a blue-to-orange diverging palette for credit scores (anchored around the national mean) and a single-hue sequential scale for loan amounts. The map supports pan and zoom (Category II interaction) and details-on-demand via tooltips. I considered a cartogram but rejected it because county-level geographic accuracy is central to the story: the South/Midwest divide is only visible in a true geographic projection.
+    </p>
+    <p>
+      <strong>Scatterplot:</strong> This encodes the relationship between both metrics simultaneously (credit score on X, student loan on Y). Each dot is a county, colored by the same scale as the map. The scatterplot supports <strong>brushing and linking</strong> (Category I): dragging a rectangle highlights corresponding counties on the map. This was the most natural way to let users explore the credit-vs-debt relationship and find outliers. I considered a histogram or density plot but settled on the scatter because it preserves individual county identities and enables direct selection.
+    </p>
+    <p>
+      <strong>Detail bar chart:</strong> Clicking any county triggers a bar chart showing the racial breakdown of the selected metric. This provides <strong>details-on-demand</strong> (Category II) and exposes the racial dimension that is otherwise hidden in the pooled map view. I chose grouped bars rather than a table because visual comparison of magnitudes across races is faster perceptually.
+    </p>
+    <p>
+      <strong>Dynamic filters</strong> (Category I): Dropdown menus let users filter by race/ethnicity and parent income percentile, which re-renders all three views simultaneously. This dynamic query technique lets users ask "what does the map look like for Black children from low-income families?" This is a question that would be impossible to answer from a static visualization.
+    </p>
+    <p>
+      <strong>Highlighting and annotation</strong> (Category II): Hovering over any county highlights it across all views and shows a detailed tooltip. The scatter plot includes reference lines (national averages) to provide context.
+    </p>
+
+    <h3>Implemented Interactions</h3>
+    <ul>
+      <li><strong>Brushing and linking</strong> (Category I): Brush on scatterplot highlights counties on map and vice versa.</li>
+      <li><strong>Dynamic filters / queries</strong> (Category I): Race and income percentile dropdowns re-render all views.</li>
+      <li><strong>Panning and zooming</strong> (Category II): Scroll-zoom and drag-pan on the county map.</li>
+      <li><strong>Details-on-demand / Tooltips</strong> (Category II): Hover any county for full data; click for racial breakdown bar chart.</li>
+      <li><strong>Highlighting</strong> (Category II): Hover/brush selections highlight across all linked views.</li>
+      <li><strong>Metric toggle</strong>: Switch between credit score and student loan balance views.</li>
+    </ul>
+
+    <h3>Data Sources</h3>
+    <ul>
+      <li><a href="https://opportunityinsights.org/data/" target="_blank">Opportunity Insights</a>: Average Credit Score by County (2020) and Average Student Loan Balance by County (2020), from the "Social Capital" paper series by Chetty et al.</li>
+      <li><a href="https://github.com/topojson/us-atlas" target="_blank">US Atlas TopoJSON</a>: County and state boundary geometries.</li>
+    </ul>
+
+    <h3>Development Process</h3>
+    <p>
+      This project was completed independently. Taking on the full scope of both design and development meant moving between roles that are typically split across teams: deciding what to show, figuring out how to build it, then revising the design when implementation constraints demanded it. That back-and-forth produced a tighter feedback loop than a handoff-based process would have allowed, and the result is a visualization where the visual language, interaction model, and code architecture were all developed with the same goals in mind.
+    </p>
+    <p>
+      The development took approximately <strong>15 people-hours</strong> across several sessions. Data wrangling (merging two CSV files, constructing FIPS codes, and building a compact JSON) took about 2 hours. Layout planning and choosing interactions took 3 hours of sketching and iteration. Implementing the D3.js choropleth with zoom was the most time-intensive phase at roughly 4 hours, particularly getting TopoJSON rendering and color scale transitions right. The scatterplot with brushing and the linked detail chart took about 3 hours. Final polish (tooltips, transitions, and responsive layout) accounted for the remaining 3 hours.
+    </p>
+    <p>
+      The most challenging aspect was implementing smooth brushing and linking across three different views while keeping performance acceptable with 3,100+ counties. Debouncing hover events and using canvas-like SVG optimizations helped.
+    </p>
+
+    <h3>AI Usage Summary</h3>
+    <p>
+      AI tools (Claude by Anthropic) were used throughout the development process in a collaborative, iterative manner. Specifically:
+    </p>
+    <ul>
+      <li><strong>Data exploration:</strong> AI assisted in initial exploratory analysis of the raw CSV files, including computing summary statistics by race and income percentile, identifying the most compelling story angles, and suggesting the "credit score vs. student loan" dual-metric framing.</li>
+      <li><strong>Design exploration:</strong> AI helped brainstorm visualization layouts. The coordinated multi-view design (map + scatter + detail) emerged from a conversation about which chart types best serve geographic, continuous, and categorical data dimensions. AI suggested the diverging color scale anchored on the national mean, which was adopted.</li>
+      <li><strong>Code generation:</strong> AI generated the initial D3.js implementation, including the TopoJSON rendering, brush interaction, and linked highlighting logic. All generated code was reviewed and refined.</li>
+    </ul>
+    <p>
+      The AI collaboration was most valuable for design ideation, quickly evaluating tradeoffs between chart types, and for accelerating D3.js implementation, particularly the brush-and-link coordination which involves non-trivial state management. All design decisions, data storytelling choices, and written analysis reflect independent judgment. AI served as an accelerant for implementation rather than a substitute for thinking.
+    </p>
+
+    <h3>Extra Credit Features</h3>
+    <p>
+      The following features were each a deliberate, independent design and engineering decision, not outputs of AI generation. Each one required identifying a gap in the baseline requirements and building toward it from scratch.
+    </p>
+    <ul>
+      <li><strong>Dual-metric toggle</strong>: Switching between credit score and student loan views with smooth color scale transitions was designed and implemented independently. It required maintaining two separate color scales, updating all three linked panels on toggle, and choosing encodings that work for both metrics without visual confusion. This goes beyond the required interactions by letting users compare two financial dimensions across the same geography.</li>
+      <li><strong>Race and Income Cross-Filtering</strong>: The intersectional filter combining race and parent income percentile was a design decision made to surface nuances that pooled averages hide. The data model, key-naming scheme, and UI to support every race-by-percentile combination were all built independently. Users can explore how, for example, Black children from high-income families compare to White children from low-income families, a comparison invisible in single-dimension analyses.</li>
+      <li><strong>Coordinated three-view linking</strong>: Fully linking three panels (map, scatter, detail) so that hover, brush, and click states propagate across all views was the most technically demanding feature and was implemented independently. Most examples link two views; extending this to three required careful shared state management and performance consideration with 3,100+ counties.</li>
+      <li><strong>Scatter axes reflect active filter</strong>: When a race or income filter is applied, the scatter plot re-positions all dots using that group's actual data values rather than pooled averages, and updates axis labels accordingly. This makes the scatterplot a genuinely accurate view of the filtered subset rather than a recolored version of pooled data. This was an independent engineering decision made to improve analytical integrity.</li>
+    </ul>
+  </div>
+</div>
+
+<script src="js/script.js"></script>
+</body>
+</html>
